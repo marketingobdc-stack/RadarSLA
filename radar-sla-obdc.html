@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Radar SLA OBDC</title>
+<style>
+/* ============================================================
+   RADAR SLA OBDC — sistema de controle de primeira resposta
+   ============================================================ */
+:root{
+  --azul-900:#0b2545; --azul-700:#13315c; --azul-500:#1d4e89;
+  --azul-300:#3a7bd5; --azul-50:#eef3fb;
+  --branco:#ffffff; --cinza-50:#f5f7fa; --cinza-100:#eceff3;
+  --cinza-300:#cbd2dc; --cinza-500:#7a8699; --cinza-700:#3e4757;
+  --verde:#1aa179; --verde-bg:#e3f5ee;
+  --amarelo:#e0a008; --amarelo-bg:#fbf2d9;
+  --vermelho:#d8412f; --vermelho-bg:#fce4e1;
+  --roxo:#5a2a82; --roxo-bg:#ece0f5;
+  --sombra:0 1px 3px rgba(11,37,69,.08),0 4px 12px rgba(11,37,69,.06);
+  --raio:12px; --raio-sm:8px;
+  --fonte:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--fonte);background:var(--cinza-50);color:var(--cinza-700);font-size:14px;line-height:1.5}
+button{font-family:inherit;cursor:pointer;border:none}
+input,select,textarea{font-family:inherit;font-size:14px}
+
+/* ---------- ÍCONES SVG (traço minimalista) ---------- */
+.ic{width:1em;height:1em;display:inline-block;vertical-align:-0.13em;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none;flex-shrink:0}
+.ic-lg{width:1.25em;height:1.25em}
+
+/* ---------- TOPO ---------- */
+header{background:linear-gradient(120deg,var(--azul-900),var(--azul-500));color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:50;box-shadow:var(--sombra)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:.3px}
+.logo .pulse{width:12px;height:12px;border-radius:50%;background:var(--verde);box-shadow:0 0 0 0 rgba(26,161,121,.6);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(26,161,121,.6)}70%{box-shadow:0 0 0 10px rgba(26,161,121,0)}100%{box-shadow:0 0 0 0 rgba(26,161,121,0)}}
+.clock{margin-left:auto;font-variant-numeric:tabular-nums;font-size:13px;opacity:.85;display:flex;align-items:center;gap:7px}
+.btn-som{margin-left:auto;display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.12);color:#fff;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:20px;transition:.15s}
+.btn-som:hover{background:rgba(255,255,255,.22)}
+.btn-som.mudo{opacity:.55}
+.clock{margin-left:14px}
+
+/* ---------- NAV ---------- */
+nav{background:#fff;border-bottom:1px solid var(--cinza-100);display:flex;gap:2px;padding:0 14px;overflow-x:auto;position:sticky;top:54px;z-index:40}
+nav button{background:none;padding:13px 16px;color:var(--cinza-500);font-weight:600;font-size:13.5px;border-bottom:3px solid transparent;white-space:nowrap;transition:.15s;display:flex;align-items:center;gap:8px}
+nav button:hover{color:var(--azul-500)}
+nav button.ativo{color:var(--azul-700);border-bottom-color:var(--azul-300)}
+
+main{max-width:1180px;margin:0 auto;padding:22px}
+.tela{display:none;animation:fade .25s}
+.tela.ativa{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+h2.titulo{font-size:20px;color:var(--azul-900);margin-bottom:4px}
+p.sub{color:var(--cinza-500);margin-bottom:18px;font-size:13px}
+
+/* ---------- CARDS DE MÉTRICA ---------- */
+.metricas{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px}
+.metrica{background:#fff;border-radius:var(--raio);padding:16px;box-shadow:var(--sombra);border-left:4px solid var(--azul-300)}
+.metrica.verde{border-left-color:var(--verde)}
+.metrica.amarelo{border-left-color:var(--amarelo)}
+.metrica.vermelho{border-left-color:var(--vermelho)}
+.metrica.roxo{border-left-color:var(--roxo)}
+.metrica.cinza{border-left-color:var(--cinza-300)}
+.metrica .num{font-size:30px;font-weight:700;color:var(--azul-900);line-height:1;font-variant-numeric:tabular-nums}
+.metrica .lbl{font-size:12px;color:var(--cinza-500);margin-top:6px;font-weight:600}
+
+/* ---------- BARRA DE FILTRO ---------- */
+.barra{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.barra .busca-wrap{position:relative;display:flex;align-items:center}
+.barra .busca-wrap .ic{position:absolute;left:11px;color:var(--cinza-500);pointer-events:none}
+.barra input#busca{padding-left:34px}
+.barra input,.barra select{padding:9px 12px;border:1px solid var(--cinza-300);border-radius:var(--raio-sm);background:#fff}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--cinza-700);cursor:pointer}
+
+/* ---------- CHAMADO ---------- */
+.lista-chamados{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.chamado{background:#fff;border-radius:var(--raio);box-shadow:var(--sombra);overflow:hidden;border-top:4px solid var(--cinza-300);display:flex;flex-direction:column}
+.chamado.s-verde{border-top-color:var(--verde)}
+.chamado.s-amarelo{border-top-color:var(--amarelo)}
+.chamado.s-vermelho{border-top-color:var(--vermelho)}
+.chamado.s-roxo{border-top-color:var(--roxo)}
+.chamado.finalizado{opacity:.62}
+.ch-topo{padding:13px 15px 10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.ch-nome{font-weight:700;color:var(--azul-900);font-size:15px}
+.ch-tel{font-size:12px;color:var(--cinza-500)}
+.timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:15px;padding:4px 10px;border-radius:20px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.t-verde{background:var(--verde-bg);color:var(--verde)}
+.t-amarelo{background:var(--amarelo-bg);color:var(--amarelo)}
+.t-vermelho{background:var(--vermelho-bg);color:var(--vermelho)}
+.t-roxo{background:var(--roxo-bg);color:var(--roxo)}
+.ch-meta{padding:0 15px 10px;display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:11px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--azul-50);color:var(--azul-700)}
+.tag.setor{background:var(--cinza-100);color:var(--cinza-700)}
+.tag.status{background:#fff;border:1px solid var(--cinza-300);color:var(--cinza-700)}
+.tag.prio-alta{background:var(--vermelho-bg);color:var(--vermelho)}
+.tag.prio-media{background:var(--amarelo-bg);color:var(--amarelo)}
+.tag.prio-baixa{background:var(--verde-bg);color:var(--verde)}
+.ch-corpo{padding:0 15px 12px;font-size:13px;color:var(--cinza-700)}
+.ch-corpo b{color:var(--azul-700)}
+.ch-obs{font-style:italic;color:var(--cinza-500);margin-top:4px;font-size:12.5px}
+.ch-acoes{margin-top:auto;padding:11px 13px;border-top:1px solid var(--cinza-100);display:flex;flex-wrap:wrap;gap:6px;background:var(--cinza-50)}
+.btn-min{font-size:11.5px;font-weight:600;padding:6px 9px;border-radius:6px;background:#fff;border:1px solid var(--cinza-300);color:var(--cinza-700);transition:.12s;display:inline-flex;align-items:center;gap:5px}
+.btn-min:hover{background:var(--azul-50);border-color:var(--azul-300);color:var(--azul-700)}
+.btn-min.ok{border-color:var(--verde);color:var(--verde)}
+.btn-min.ok:hover{background:var(--verde-bg)}
+.btn-min.fin{border-color:var(--azul-500);color:var(--azul-500)}
+.btn-min.fin:hover{background:var(--azul-50)}
+.btn-min.del{border-color:var(--vermelho);color:var(--vermelho)}
+.btn-min.del:hover{background:var(--vermelho-bg)}
+.ch-hist{padding:9px 15px;font-size:11.5px;color:var(--cinza-500);border-top:1px dashed var(--cinza-100);max-height:96px;overflow:auto}
+.ch-hist .h-item{padding:2px 0}
+.ch-hist .h-hora{font-variant-numeric:tabular-nums;color:var(--azul-500);font-weight:600}
+
+.vazio{text-align:center;padding:48px 20px;color:var(--cinza-500)}
+.vazio .ic{width:42px;height:42px;margin-bottom:10px;color:var(--cinza-300);display:block;margin-left:auto;margin-right:auto}
+
+/* ---------- FORM ---------- */
+.form-card{background:#fff;border-radius:var(--raio);box-shadow:var(--sombra);padding:22px;max-width:760px}
+.grid-form{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.campo{display:flex;flex-direction:column;gap:5px}
+.campo.full{grid-column:1/-1}
+.campo label{font-size:12.5px;font-weight:600;color:var(--cinza-700)}
+.campo input,.campo select,.campo textarea{padding:10px 12px;border:1px solid var(--cinza-300);border-radius:var(--raio-sm);background:#fff;width:100%}
+.campo textarea{resize:vertical;min-height:60px}
+.campo input:focus,.campo select:focus,.campo textarea:focus{outline:2px solid var(--azul-300);border-color:var(--azul-300)}
+.btn{padding:11px 22px;border-radius:var(--raio-sm);font-weight:700;font-size:14px;background:var(--azul-500);color:#fff;transition:.15s;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{background:var(--azul-700)}
+.btn.outline{background:#fff;border:1px solid var(--cinza-300);color:var(--cinza-700)}
+.btn.outline:hover{border-color:var(--azul-300);color:var(--azul-700)}
+.acoes-form{margin-top:18px;display:flex;gap:10px}
+
+/* ---------- MENSAGENS PRONTAS ---------- */
+.msgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.msg-card{background:#fff;border-radius:var(--raio);box-shadow:var(--sombra);padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg-card h3{font-size:14px;color:var(--azul-900);display:flex;align-items:center;gap:8px}
+.msg-card .badge{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:20px;margin-left:auto}
+.msg-card textarea{width:100%;min-height:88px;border:1px solid var(--cinza-100);border-radius:var(--raio-sm);padding:10px;background:var(--cinza-50);resize:vertical;font-size:13px;color:var(--cinza-700)}
+
+/* ---------- MODO RADAR ---------- */
+#tela-radar{background:var(--azul-900);min-height:calc(100vh - 92px);margin:-22px;padding:24px;border-radius:0}
+.radar-head{color:#fff;display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.radar-head .pulse{width:16px;height:16px;border-radius:50%;background:var(--verde);animation:pulse 1.6s infinite}
+.radar-head h2{color:#fff;font-size:24px}
+.radar-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.radar-col h3{color:#9fb6d9;font-size:13px;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.radar-card{background:#13315c;border-radius:var(--raio);padding:16px;margin-bottom:11px;color:#fff;border-left:5px solid var(--cinza-300)}
+.radar-card.s-amarelo{border-left-color:var(--amarelo)}
+.radar-card.s-vermelho{border-left-color:var(--vermelho)}
+.radar-card.s-roxo{border-left-color:var(--roxo)}
+.radar-card .rc-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.radar-card .rc-nome{font-weight:700;font-size:17px}
+.radar-card .rc-timer{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:6px}
+.radar-card .rc-info{font-size:13px;color:#9fb6d9}
+.radar-card .rc-acao{margin-top:9px;padding:8px 12px;background:rgba(255,255,255,.08);border-radius:8px;font-size:13px;color:#fff;border-left:3px solid var(--verde);display:flex;align-items:center;gap:8px}
+.radar-vazio{color:#5d7299;text-align:center;padding:30px;font-size:14px}
+.radar-resumo{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:22px}
+.radar-resumo .rr{background:#13315c;border-radius:var(--raio);padding:14px;text-align:center;color:#fff}
+.radar-resumo .rr .n{font-size:32px;font-weight:700}
+.radar-resumo .rr .l{font-size:11px;color:#9fb6d9;margin-top:4px}
+
+/* ---------- RELATÓRIO ---------- */
+.rel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:13px;margin-bottom:20px}
+.rel-card{background:#fff;border-radius:var(--raio);box-shadow:var(--sombra);padding:18px}
+.rel-card .n{font-size:28px;font-weight:700;color:var(--azul-900)}
+.rel-card .l{font-size:12.5px;color:var(--cinza-500);margin-top:5px}
+
+/* ---------- TOAST ---------- */
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(120px);background:var(--azul-900);color:#fff;padding:13px 22px;border-radius:30px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:13.5px;font-weight:600;z-index:200;transition:.3s;opacity:0;display:flex;align-items:center;gap:8px}
+#toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+
+@media(max-width:640px){
+  .grid-form{grid-template-columns:1fr}
+  .radar-grid{grid-template-columns:1fr}
+  .lista-chamados{grid-template-columns:1fr}
+  main{padding:16px}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     BIBLIOTECA DE ÍCONES SVG (definidos uma vez, reusados via <use>)
+     Todos traçados, minimalistas, sem preenchimento.
+     ============================================================ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 19 7"/></symbol>
+    <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.3 9 9 0 0 1-3.9-.9L3 20l1.1-3.1A8.3 8.3 0 0 1 3 12.5 8.4 8.4 0 0 1 12 4a8.4 8.4 0 0 1 9 7.5z"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l3-3 3 3 4-5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6l8-3z"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-transfer" viewBox="0 0 24 24"><path d="M7 8h13"/><path d="M16 4l4 4-4 4"/><path d="M17 16H4"/><path d="M8 12l-4 4 4 4"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-1.5 3L16 10H5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 12h5l2 3h4l2-3h5"/><path d="M5 5h14l2 7v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6l2-7z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-som-on" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a3 3 0 0 1 0 6"/><path d="M18.5 7a6.5 6.5 0 0 1 0 10"/></symbol>
+    <symbol id="i-som-off" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M22 9l-5 6"/><path d="M17 9l5 6"/></symbol>
+  </defs>
+</svg>
+
+<header>
+  <div class="logo"><span class="pulse"></span> Radar SLA OBDC</div>
+  <button id="btn-som" class="btn-som" onclick="alternarSom()" title="Alerta sonoro ao passar de 10 min">
+    <svg class="ic"><use href="#i-som-on"/></svg><span id="som-label">Som ligado</span>
+  </button>
+  <div class="clock"><svg class="ic"><use href="#i-clock"/></svg><span id="relogio">--:--:--</span></div>
+</header>
+
+<nav>
+  <button class="ativo" data-tela="dashboard"><svg class="ic"><use href="#i-dashboard"/></svg> Dashboard</button>
+  <button data-tela="cadastro"><svg class="ic"><use href="#i-plus"/></svg> Novo chamado</button>
+  <button data-tela="radar"><svg class="ic"><use href="#i-radar"/></svg> Modo Radar</button>
+  <button data-tela="mensagens"><svg class="ic"><use href="#i-message"/></svg> Mensagens</button>
+  <button data-tela="relatorio"><svg class="ic"><use href="#i-chart"/></svg> Relatório</button>
+</nav>
+
+<main>
+
+<!-- ===================== DASHBOARD ===================== -->
+<section class="tela ativa" id="tela-dashboard">
+  <h2 class="titulo">Dashboard</h2>
+  <p class="sub">Acompanhe o tempo de primeira resposta. Meta de SLA: retorno em até 5 minutos.</p>
+
+  <div class="metricas" id="metricas"></div>
+
+  <div class="barra">
+    <div class="busca-wrap">
+      <svg class="ic"><use href="#i-search"/></svg>
+      <input type="text" id="busca" placeholder="Buscar cliente, telefone ou assunto…">
+    </div>
+    <select id="filtro-setor"><option value="">Todos os setores</option></select>
+    <select id="filtro-status"><option value="">Todos os status</option></select>
+    <label class="chk"><input type="checkbox" id="mostrar-finalizados"> Mostrar finalizados</label>
+  </div>
+
+  <div class="lista-chamados" id="lista"></div>
+</section>
+
+<!-- ===================== CADASTRO ===================== -->
+<section class="tela" id="tela-cadastro">
+  <h2 class="titulo">Novo chamado</h2>
+  <p class="sub">Registre o atendimento recebido. O timer começa a contar a partir do horário de entrada.</p>
+  <div class="form-card">
+    <div class="grid-form">
+      <div class="campo"><label>Nome do cliente *</label><input id="f-nome" placeholder="Ex.: Padaria do Zé"></div>
+      <div class="campo"><label>Telefone / Identificador</label><input id="f-tel" placeholder="Ex.: (34) 99999-0000"></div>
+      <div class="campo"><label>Setor</label><select id="f-setor"></select></div>
+      <div class="campo"><label>Assunto</label><input id="f-assunto" placeholder="Ex.: Dúvida sobre boleto"></div>
+      <div class="campo"><label>Horário de entrada</label><input type="datetime-local" id="f-entrada"></div>
+      <div class="campo"><label>Prioridade</label><select id="f-prio"><option value="baixa">Baixa</option><option value="media" selected>Média</option><option value="alta">Alta</option></select></div>
+      <div class="campo"><label>Responsável acionado</label><input id="f-resp" placeholder="Ex.: Ainda não acionado"></div>
+      <div class="campo"><label>Status</label><select id="f-status"></select></div>
+      <div class="campo full"><label>Observação interna</label><textarea id="f-obs" placeholder="Anotações para a equipe…"></textarea></div>
+    </div>
+    <div class="acoes-form">
+      <button class="btn" onclick="salvarChamado()"><svg class="ic"><use href="#i-plus"/></svg> Registrar chamado</button>
+      <button class="btn outline" onclick="limparForm()">Limpar</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== MODO RADAR ===================== -->
+<section class="tela" id="tela-radar">
+  <div class="radar-head"><span class="pulse"></span><h2>Modo Radar — Central de Controle</h2></div>
+  <div class="radar-resumo" id="radar-resumo"></div>
+  <div class="radar-grid">
+    <div class="radar-col">
+      <h3><svg class="ic"><use href="#i-alert"/></svg> Críticos &amp; atrasados</h3>
+      <div id="radar-criticos"></div>
+    </div>
+    <div class="radar-col">
+      <h3><svg class="ic"><use href="#i-inbox"/></svg> Sem setor definido</h3>
+      <div id="radar-semsetor"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== MENSAGENS ===================== -->
+<section class="tela" id="tela-mensagens">
+  <h2 class="titulo">Mensagens prontas</h2>
+  <p class="sub">Modelos para copiar e colar conforme o tempo de espera avança.</p>
+  <div class="msgs" id="msgs"></div>
+</section>
+
+<!-- ===================== RELATÓRIO ===================== -->
+<section class="tela" id="tela-relatorio">
+  <h2 class="titulo">Relatório do dia</h2>
+  <p class="sub">Indicadores dos chamados cadastrados hoje.</p>
+  <div class="rel-grid" id="rel-grid"></div>
+  <button class="btn" onclick="exportarCSV()"><svg class="ic"><use href="#i-download"/></svg> Exportar CSV</button>
+</section>
+
+</main>
+
+<div id="toast"></div>
+
+<script>
+/* ============================================================
+   ÍCONES — helper para inserir SVG inline em strings de template
+   ============================================================ */
+function icon(nome,classe){return `<svg class="ic ${classe||''}"><use href="#i-${nome}"/></svg>`;}
+
+/* ============================================================
+   ESTADO & CONSTANTES
+   ============================================================ */
+const SETORES=['Fiscal','Departamento Pessoal','Contábil','Financeiro','Societário','Certificado Digital','Recepção / Sem setor definido'];
+const STATUS=['Aguardando primeira resposta','Setor acionado','Backup acionado','Gestor acionado','Em atendimento','Finalizado','Transferido'];
+const MENSAGENS=[
+  {tit:'Recebido — para o cliente',badge:'Imediato',cor:'verde',txt:'Olá! Aqui é a recepção da OBDC. Recebemos sua solicitação e já estamos direcionando ao setor responsável. Em instantes retornaremos com a resposta. Obrigado por aguardar!'},
+  {tit:'Acionar setor — após 5 min',badge:'+5 min',cor:'amarelo',txt:'Atenção, equipe! Há um chamado aguardando primeira resposta há mais de 5 minutos. Por favor, deem retorno ao cliente o quanto antes para mantermos nosso SLA.'},
+  {tit:'Acionar backup — após 10 min',badge:'+10 min',cor:'vermelho',txt:'Backup, preciso da sua ajuda. Um cliente está há mais de 10 minutos sem retorno e o dono da fila não respondeu. Pode assumir esse atendimento agora, por favor?'},
+  {tit:'Acionar gestor — após 15 min',badge:'+15 min',cor:'roxo',txt:'Gestor, situação crítica: chamado sem primeira resposta há mais de 15 minutos. Dono da fila e backup não retornaram. Preciso de intervenção imediata para não perdermos o cliente.'}
+];
+
+let chamados=[]; // {id,nome,tel,setor,assunto,entrada(ts),prio,resp,obs,status,historico[]}
+
+/* ============================================================
+   PERSISTÊNCIA — IndexedDB (banco do navegador)
+   Substitui o localStorage: mais robusto, sem limite de 5MB,
+   guarda cada chamado como um registro próprio.
+   Os dados ficam salvos permanentemente neste navegador/máquina.
+   ============================================================ */
+const DB_NOME='RadarSLA_OBDC';
+const DB_STORE='chamados';
+let db=null;
+
+// Abre (ou cria) o banco e a "tabela" de chamados
+function abrirBanco(){
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open(DB_NOME,1);
+    req.onupgradeneeded=e=>{
+      const _db=e.target.result;
+      if(!_db.objectStoreNames.contains(DB_STORE)){
+        _db.createObjectStore(DB_STORE,{keyPath:'id'});
+      }
+    };
+    req.onsuccess=e=>{db=e.target.result;resolve(db);};
+    req.onerror=e=>reject(e.target.error);
+  });
+}
+
+// Carrega todos os chamados do banco para a memória
+function carregarLocal(){
+  return new Promise((resolve)=>{
+    if(!db){chamados=[];return resolve();}
+    const tx=db.transaction(DB_STORE,'readonly');
+    const req=tx.objectStore(DB_STORE).getAll();
+    req.onsuccess=()=>{chamados=req.result||[];resolve();};
+    req.onerror=()=>{chamados=[];resolve();};
+  });
+}
+
+// Grava UM chamado (insere ou atualiza)
+function gravarChamado(ch){
+  if(!db)return;
+  const tx=db.transaction(DB_STORE,'readwrite');
+  tx.objectStore(DB_STORE).put(JSON.parse(JSON.stringify(ch)));
+}
+
+// Remove UM chamado do banco
+function removerChamado(id){
+  if(!db)return;
+  const tx=db.transaction(DB_STORE,'readwrite');
+  tx.objectStore(DB_STORE).delete(id);
+}
+
+// Regrava todos (usado após ações em lote / migração)
+function salvarLocal(){
+  if(!db)return;
+  const tx=db.transaction(DB_STORE,'readwrite');
+  const store=tx.objectStore(DB_STORE);
+  chamados.forEach(ch=>store.put(JSON.parse(JSON.stringify(ch))));
+}
+
+// Migração automática: se houver dados antigos no localStorage, traz para o IndexedDB
+function migrarDoLocalStorage(){
+  try{
+    const antigo=localStorage.getItem('radar_chamados');
+    if(antigo && chamados.length===0){
+      const lista=JSON.parse(antigo)||[];
+      if(lista.length){
+        chamados=lista;
+        salvarLocal();
+        localStorage.removeItem('radar_chamados');
+        localStorage.removeItem('radar_escala');
+      }
+    }
+  }catch(e){/* ignora */}
+}
+
+/* ============================================================
+   SLA — cálculo de status pelo tempo decorrido
+   ============================================================ */
+function calcularSLA(chamado){
+  if(chamado.status==='Finalizado') return {min:0,classe:'verde',nivel:-1};
+  const min=Math.floor((Date.now()-chamado.entrada)/60000);
+  let classe='verde',nivel=0;
+  if(min>=15){classe='roxo';nivel=3;}
+  else if(min>=10){classe='vermelho';nivel=2;}
+  else if(min>=5){classe='amarelo';nivel=1;}
+  return {min,classe,nivel};
+}
+function fmtTempo(min){
+  if(min<60) return min+' min';
+  const h=Math.floor(min/60),m=min%60;
+  return h+'h'+(m<10?'0':'')+m;
+}
+
+/* ============================================================
+   ALERTA SONORO — dispara ao chamado cruzar os 10 minutos.
+   Usa Web Audio API (gera o beep na hora, sem arquivo externo).
+   Cada chamado toca apenas UMA vez, controlado pela flag _alertou10.
+   ============================================================ */
+let somLigado=localStorage.getItem('radar_som')!=='off';
+let audioCtx=null;
+
+// Cria/retoma o contexto de áudio (navegadores exigem interação do usuário antes de tocar)
+function garantirAudio(){
+  if(!audioCtx){
+    try{audioCtx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){return null;}
+  }
+  if(audioCtx.state==='suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+// Toca uma sequência de bipes de alerta (urgente, dois toques)
+function tocarAlerta(){
+  const ctx=garantirAudio();
+  if(!ctx)return;
+  const agora=ctx.currentTime;
+  [0,0.28].forEach(offset=>{
+    const osc=ctx.createOscillator();
+    const gain=ctx.createGain();
+    osc.type='square';
+    osc.frequency.setValueAtTime(880,agora+offset);
+    osc.frequency.setValueAtTime(660,agora+offset+0.12);
+    gain.gain.setValueAtTime(0.0001,agora+offset);
+    gain.gain.exponentialRampToValueAtTime(0.18,agora+offset+0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001,agora+offset+0.22);
+    osc.connect(gain);gain.connect(ctx.destination);
+    osc.start(agora+offset);osc.stop(agora+offset+0.24);
+  });
+}
+
+// Liga/desliga o alerta sonoro (preferência salva)
+function alternarSom(){
+  somLigado=!somLigado;
+  localStorage.setItem('radar_som',somLigado?'on':'off');
+  if(somLigado) garantirAudio(); // destrava o áudio no clique
+  atualizarBotaoSom();
+  toast(somLigado?'Alerta sonoro ligado':'Alerta sonoro desligado');
+}
+function atualizarBotaoSom(){
+  const btn=document.getElementById('btn-som');
+  btn.classList.toggle('mudo',!somLigado);
+  btn.querySelector('use').setAttribute('href',somLigado?'#i-som-on':'#i-som-off');
+  document.getElementById('som-label').textContent=somLigado?'Som ligado':'Som mudo';
+}
+
+// Verifica todos os chamados e dispara o som quando algum cruzar 10 min pela 1ª vez
+function verificarAlertasSonoros(){
+  if(!somLigado)return;
+  let deveTocar=false;
+  chamados.forEach(ch=>{
+    if(ch.status==='Finalizado'){ch._alertou10=false;return;}
+    const min=Math.floor((Date.now()-ch.entrada)/60000);
+    if(min>=10 && !ch._alertou10){
+      ch._alertou10=true;
+      deveTocar=true;
+    }
+    if(min<10) ch._alertou10=false; // reseta se voltar (ex.: ajuste de horário)
+  });
+  if(deveTocar) tocarAlerta();
+}
+
+/* ============================================================
+   HISTÓRICO
+   ============================================================ */
+function registrarHistorico(chamado,descricao){
+  const hora=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  chamado.historico=chamado.historico||[];
+  chamado.historico.unshift({hora,descricao});
+}
+
+/* ============================================================
+   CRIAR CHAMADO
+   ============================================================ */
+function criarChamado(dados){
+  const ch={
+    id:Date.now()+'-'+Math.random().toString(36).slice(2,7),
+    nome:dados.nome,tel:dados.tel||'',setor:dados.setor,
+    assunto:dados.assunto||'',entrada:dados.entrada,
+    prio:dados.prio||'media',resp:dados.resp||'',
+    obs:dados.obs||'',status:dados.status||'Aguardando primeira resposta',
+    historico:[]
+  };
+  registrarHistorico(ch,'Chamado registrado na recepção');
+  chamados.push(ch);
+  gravarChamado(ch);
+  return ch;
+}
+function salvarChamado(){
+  const nome=document.getElementById('f-nome').value.trim();
+  if(!nome){toast('Informe o nome do cliente.');return;}
+  const entradaVal=document.getElementById('f-entrada').value;
+  const entrada=entradaVal?new Date(entradaVal).getTime():Date.now();
+  criarChamado({
+    nome,
+    tel:document.getElementById('f-tel').value.trim(),
+    setor:document.getElementById('f-setor').value,
+    assunto:document.getElementById('f-assunto').value.trim(),
+    entrada,
+    prio:document.getElementById('f-prio').value,
+    resp:document.getElementById('f-resp').value.trim(),
+    obs:document.getElementById('f-obs').value.trim(),
+    status:document.getElementById('f-status').value
+  });
+  limparForm();
+  toast('Chamado registrado!');
+  irPara('dashboard');
+}
+function limparForm(){
+  ['f-nome','f-tel','f-assunto','f-resp','f-obs'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('f-setor').selectedIndex=0;
+  document.getElementById('f-status').selectedIndex=0;
+  document.getElementById('f-prio').value='media';
+  document.getElementById('f-entrada').value=horaLocalInput();
+}
+function horaLocalInput(){
+  const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());
+  return d.toISOString().slice(0,16);
+}
+
+/* ============================================================
+   AÇÕES RÁPIDAS
+   ============================================================ */
+function acao(id,tipo){
+  const ch=chamados.find(c=>c.id===id);if(!ch)return;
+  const mapa={
+    atendido:['Em atendimento','Marcado como atendido'],
+    setor:['Setor acionado','Setor acionado'],
+    backup:['Backup acionado','Backup acionado'],
+    gestor:['Gestor acionado','Gestor acionado'],
+    finalizar:['Finalizado','Chamado finalizado']
+  };
+  if(tipo==='transferir'){
+    const novo=prompt('Transferir para qual setor?\n\n'+SETORES.join('\n'),ch.setor);
+    if(!novo)return;
+    ch.setor=novo;ch.status='Transferido';
+    registrarHistorico(ch,'Transferido para '+novo);
+  }else if(tipo==='excluir'){
+    if(!confirm('Excluir este chamado de '+ch.nome+'?'))return;
+    chamados=chamados.filter(c=>c.id!==id);
+    removerChamado(id);render();toast('Chamado excluído');return;
+  }else{
+    const[st,desc]=mapa[tipo];
+    if(st==='Finalizado'&&ch._esperaFinal==null) ch._esperaFinal=Math.floor((Date.now()-ch.entrada)/60000);
+    ch.status=st;registrarHistorico(ch,desc);
+  }
+  gravarChamado(ch);render();
+}
+
+/* ============================================================
+   FILTRAR CHAMADOS + ORDENAÇÃO POR PRIORIDADE SLA
+   ============================================================ */
+function filtrarChamados(){
+  const busca=document.getElementById('busca').value.toLowerCase();
+  const fSetor=document.getElementById('filtro-setor').value;
+  const fStatus=document.getElementById('filtro-status').value;
+  const verFin=document.getElementById('mostrar-finalizados').checked;
+
+  let lista=chamados.filter(ch=>{
+    if(!verFin && ch.status==='Finalizado') return false;
+    if(fSetor && ch.setor!==fSetor) return false;
+    if(fStatus && ch.status!==fStatus) return false;
+    if(busca){
+      const txt=(ch.nome+' '+ch.tel+' '+ch.assunto).toLowerCase();
+      if(!txt.includes(busca)) return false;
+    }
+    return true;
+  });
+  lista.sort((a,b)=>{
+    const sa=calcularSLA(a),sb=calcularSLA(b);
+    if(sa.nivel!==sb.nivel) return sb.nivel-sa.nivel;
+    return a.entrada-b.entrada;
+  });
+  return lista;
+}
+
+/* ============================================================
+   RENDER — DASHBOARD
+   ============================================================ */
+function renderMetricas(){
+  const abertos=chamados.filter(c=>c.status!=='Finalizado');
+  const dentro=abertos.filter(c=>calcularSLA(c).nivel===0).length;
+  const m5=abertos.filter(c=>calcularSLA(c).nivel===1).length;
+  const m10=abertos.filter(c=>calcularSLA(c).nivel===2).length;
+  const m15=abertos.filter(c=>calcularSLA(c).nivel===3).length;
+  const semSetor=abertos.filter(c=>c.setor===SETORES[6]).length;
+  const cards=[
+    ['azul',abertos.length,'Chamados abertos'],
+    ['verde',dentro,'Dentro do SLA'],
+    ['amarelo',m5,'Acima de 5 min'],
+    ['vermelho',m10,'Acima de 10 min'],
+    ['roxo',m15,'Críticos +15 min'],
+    ['cinza',semSetor,'Sem setor definido']
+  ];
+  document.getElementById('metricas').innerHTML=cards.map(([c,n,l])=>
+    `<div class="metrica ${c}"><div class="num">${n}</div><div class="lbl">${l}</div></div>`).join('');
+}
+function badgePrio(p){
+  const m={alta:['prio-alta','Alta'],media:['prio-media','Média'],baixa:['prio-baixa','Baixa']};
+  const[cls,lbl]=m[p]||m.media;return `<span class="tag ${cls}">${lbl}</span>`;
+}
+function cardChamado(ch){
+  const sla=calcularSLA(ch);
+  const fin=ch.status==='Finalizado';
+  const timerHtml=fin?`<span class="timer t-verde">${icon('check')} Finalizado</span>`
+    :`<span class="timer t-${sla.classe}">${icon('clock')} ${fmtTempo(sla.min)}</span>`;
+  const hist=(ch.historico||[]).slice(0,4).map(h=>
+    `<div class="h-item"><span class="h-hora">${h.hora}</span> · ${esc(h.descricao)}</div>`).join('');
+  return `<div class="chamado s-${fin?'verde':sla.classe} ${fin?'finalizado':''}">
+    <div class="ch-topo">
+      <div><div class="ch-nome">${esc(ch.nome)}</div><div class="ch-tel">${esc(ch.tel||'sem telefone')}</div></div>
+      ${timerHtml}
+    </div>
+    <div class="ch-meta">
+      <span class="tag setor">${esc(ch.setor)}</span>
+      <span class="tag status">${esc(ch.status)}</span>
+      ${badgePrio(ch.prio)}
+    </div>
+    <div class="ch-corpo">
+      ${ch.assunto?`<div><b>Assunto:</b> ${esc(ch.assunto)}</div>`:''}
+      ${ch.resp?`<div><b>Responsável:</b> ${esc(ch.resp)}</div>`:''}
+      ${ch.obs?`<div class="ch-obs">"${esc(ch.obs)}"</div>`:''}
+    </div>
+    <div class="ch-acoes">
+      <button class="btn-min ok" onclick="acao('${ch.id}','atendido')">${icon('check')} Atendido</button>
+      <button class="btn-min" onclick="acao('${ch.id}','setor')">${icon('send')} Setor</button>
+      <button class="btn-min" onclick="acao('${ch.id}','backup')">${icon('shield')} Backup</button>
+      <button class="btn-min" onclick="acao('${ch.id}','gestor')">${icon('alert')} Gestor</button>
+      <button class="btn-min" onclick="acao('${ch.id}','transferir')">${icon('transfer')} Transferir</button>
+      <button class="btn-min fin" onclick="acao('${ch.id}','finalizar')">${icon('flag')} Finalizar</button>
+      <button class="btn-min del" onclick="acao('${ch.id}','excluir')">${icon('trash')}</button>
+    </div>
+    ${hist?`<div class="ch-hist">${hist}</div>`:''}
+  </div>`;
+}
+function renderLista(){
+  const lista=filtrarChamados();
+  const el=document.getElementById('lista');
+  if(!lista.length){
+    el.innerHTML=`<div class="vazio" style="grid-column:1/-1">${icon('inbox')}Nenhum chamado em aberto. A recepção está em dia!</div>`;
+    return;
+  }
+  el.innerHTML=lista.map(cardChamado).join('');
+}
+
+/* ============================================================
+   RENDER — MODO RADAR
+   ============================================================ */
+function proximaAcao(ch){
+  const sla=calcularSLA(ch);
+  if(ch.setor===SETORES[6]) return 'Definir setor responsável';
+  if(sla.nivel>=3) return 'Acionar GESTOR imediatamente';
+  if(sla.nivel>=2) return 'Acionar BACKUP do setor';
+  if(sla.nivel>=1) return 'Acionar dono da fila do setor';
+  return 'Dar primeira resposta ao cliente';
+}
+function radarCard(ch){
+  const sla=calcularSLA(ch);
+  return `<div class="radar-card s-${sla.classe}">
+    <div class="rc-top"><span class="rc-nome">${esc(ch.nome)}</span>
+      <span class="rc-timer">${icon('clock')} ${fmtTempo(sla.min)}</span></div>
+    <div class="rc-info">${esc(ch.setor)} · ${esc(ch.assunto||'sem assunto')}</div>
+    <div class="rc-acao">${icon('arrow')} ${proximaAcao(ch)}</div>
+  </div>`;
+}
+function renderRadar(){
+  const abertos=chamados.filter(c=>c.status!=='Finalizado');
+  const criticos=abertos.filter(c=>calcularSLA(c).nivel>=1)
+    .sort((a,b)=>calcularSLA(b).min-calcularSLA(a).min);
+  const semSetor=abertos.filter(c=>c.setor===SETORES[6]);
+  document.getElementById('radar-resumo').innerHTML=[
+    [abertos.length,'Em aberto'],[criticos.length,'Atrasados'],[semSetor.length,'Sem setor']
+  ].map(([n,l])=>`<div class="rr"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+  document.getElementById('radar-criticos').innerHTML=criticos.length
+    ?criticos.map(radarCard).join(''):'<div class="radar-vazio">Nenhum chamado atrasado. Tudo sob controle.</div>';
+  document.getElementById('radar-semsetor').innerHTML=semSetor.length
+    ?semSetor.map(radarCard).join(''):'<div class="radar-vazio">Todos os chamados têm setor definido.</div>';
+}
+
+/* ============================================================
+   MENSAGENS PRONTAS
+   ============================================================ */
+function renderMensagens(){
+  document.getElementById('msgs').innerHTML=MENSAGENS.map((m,i)=>
+    `<div class="msg-card">
+      <h3>${m.tit} <span class="badge t-${m.cor}">${m.badge}</span></h3>
+      <textarea id="msg-${i}" readonly>${esc(m.txt)}</textarea>
+      <button class="btn outline" onclick="copiarMsg(${i})">${icon('copy')} Copiar mensagem</button>
+    </div>`).join('');
+}
+function copiarMsg(i){
+  const ta=document.getElementById('msg-'+i);
+  navigator.clipboard?.writeText(ta.value).then(()=>toast('Mensagem copiada!'),()=>fallbackCopy(ta));
+}
+function fallbackCopy(ta){ta.removeAttribute('readonly');ta.select();document.execCommand('copy');ta.setAttribute('readonly','');toast('Mensagem copiada!');}
+
+/* ============================================================
+   RELATÓRIO DIÁRIO
+   ============================================================ */
+function chamadosDeHoje(){
+  const hoje=new Date();hoje.setHours(0,0,0,0);
+  return chamados.filter(c=>c.entrada>=hoje.getTime());
+}
+function tempoEsperaReal(ch){
+  if(ch.status==='Finalizado') return ch._esperaFinal!=null?ch._esperaFinal:Math.floor((Date.now()-ch.entrada)/60000);
+  return Math.floor((Date.now()-ch.entrada)/60000);
+}
+function renderRelatorio(){
+  const hoje=chamadosDeHoje();
+  const atras5=hoje.filter(c=>tempoEsperaReal(c)>=5).length;
+  const atras10=hoje.filter(c=>tempoEsperaReal(c)>=10).length;
+  const atras15=hoje.filter(c=>tempoEsperaReal(c)>=15).length;
+  const finalizados=hoje.filter(c=>c.status==='Finalizado').length;
+  const transferidos=hoje.filter(c=>c.status==='Transferido').length;
+  const atrasoPorSetor={};
+  hoje.forEach(c=>{if(tempoEsperaReal(c)>=5){atrasoPorSetor[c.setor]=(atrasoPorSetor[c.setor]||0)+1;}});
+  let setorPior='—',max=0;
+  for(const[s,q] of Object.entries(atrasoPorSetor)){if(q>max){max=q;setorPior=s+' ('+q+')';}}
+  const cards=[
+    [hoje.length,'Chamados hoje'],
+    [atras5,'Passaram de 5 min'],
+    [atras10,'Passaram de 10 min'],
+    [atras15,'Passaram de 15 min'],
+    [finalizados,'Finalizados'],
+    [transferidos,'Transferidos'],
+    [setorPior,'Setor com mais atrasos']
+  ];
+  document.getElementById('rel-grid').innerHTML=cards.map(([n,l])=>
+    `<div class="rel-card"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+}
+
+/* ============================================================
+   EXPORTAR CSV
+   ============================================================ */
+function exportarCSV(){
+  const hoje=chamadosDeHoje();
+  if(!hoje.length){toast('Sem chamados hoje para exportar.');return;}
+  const cab=['Cliente','Telefone','Setor','Assunto','Entrada','Prioridade','Status','Espera (min)','Responsável','Observação'];
+  const linhas=hoje.map(c=>[
+    c.nome,c.tel,c.setor,c.assunto,
+    new Date(c.entrada).toLocaleString('pt-BR'),
+    c.prio,c.status,tempoEsperaReal(c),c.resp,c.obs
+  ].map(csvCampo).join(';'));
+  const csv='\uFEFF'+cab.join(';')+'\n'+linhas.join('\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download='radar-sla-obdc-'+new Date().toISOString().slice(0,10)+'.csv';
+  a.click();URL.revokeObjectURL(url);
+  toast('CSV exportado');
+}
+function csvCampo(v){v=(v==null?'':String(v)).replace(/"/g,'""');return /[";\n]/.test(v)?`"${v}"`:v;}
+
+/* ============================================================
+   UTILITÁRIOS
+   ============================================================ */
+function esc(s){return (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+let toastT;
+function toast(msg){
+  const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2200);
+}
+
+/* ============================================================
+   NAVEGAÇÃO
+   ============================================================ */
+function irPara(tela){
+  document.querySelectorAll('.tela').forEach(t=>t.classList.remove('ativa'));
+  document.getElementById('tela-'+tela).classList.add('ativa');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('ativo',b.dataset.tela===tela));
+  render();
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>irPara(b.dataset.tela));
+
+/* ============================================================
+   RENDER GLOBAL + TIMER EM TEMPO REAL
+   ============================================================ */
+function render(){
+  renderMetricas();renderLista();renderRadar();renderRelatorio();
+}
+function atualizarTimers(){
+  verificarAlertasSonoros();
+  const telaAtiva=document.querySelector('.tela.ativa').id;
+  if(telaAtiva==='tela-dashboard'){renderMetricas();renderLista();}
+  else if(telaAtiva==='tela-radar') renderRadar();
+  else if(telaAtiva==='tela-relatorio') renderRelatorio();
+  document.getElementById('relogio').textContent=new Date().toLocaleTimeString('pt-BR');
+}
+
+/* ============================================================
+   INICIALIZAÇÃO
+   ============================================================ */
+function preencherSelects(){
+  const opSetor=SETORES.map(s=>`<option>${s}</option>`).join('');
+  const opStatus=STATUS.map(s=>`<option>${s}</option>`).join('');
+  document.getElementById('f-setor').innerHTML=opSetor;
+  document.getElementById('f-setor').value=SETORES[6];
+  document.getElementById('f-status').innerHTML=opStatus;
+  document.getElementById('filtro-setor').innerHTML='<option value="">Todos os setores</option>'+opSetor;
+  document.getElementById('filtro-status').innerHTML='<option value="">Todos os status</option>'+opStatus;
+}
+async function init(){
+  try{
+    await abrirBanco();
+    await carregarLocal();
+    migrarDoLocalStorage();
+  }catch(e){
+    console.warn('IndexedDB indisponível, seguindo sem persistência:',e);
+    chamados=[];
+  }
+  preencherSelects();
+  renderMensagens();
+  atualizarBotaoSom();
+  document.getElementById('f-entrada').value=horaLocalInput();
+  ['busca','filtro-setor','filtro-status','mostrar-finalizados'].forEach(id=>
+    document.getElementById(id).addEventListener('input',renderLista));
+  // Destrava o áudio na primeira interação do usuário (exigência dos navegadores)
+  document.addEventListener('click',garantirAudio,{once:true});
+  render();
+  setInterval(atualizarTimers,1000);
+}
+init();
+</script>
+</body>
+</html>
